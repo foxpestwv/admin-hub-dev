@@ -466,7 +466,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.15.10";
+const APP_VERSION = "6.15.11";
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
 
@@ -11166,7 +11166,7 @@ function renderSettings(){
 
   if(tab==="branchsetup") body = bsHtml();
   pg.innerHTML = "<h2 style='font-size:20px;font-weight:700;margin-bottom:12px;'>Settings</h2>"
-    +superAdminBar+tabBar+body;
+    +tabBar+body;
 
   // Checkboxes handled via oninput on each checkbox
   if(S.settingsTab==="products") prodSetBind(pg);
