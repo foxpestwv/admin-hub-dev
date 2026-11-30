@@ -467,7 +467,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.16.1";
+const APP_VERSION = "6.16.3";
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
 
@@ -6089,6 +6089,14 @@ function showSetPin(){
 function dots(){for(let i=0;i<4;i++){const d=document.getElementById("d"+i);if(d)d.className="pd"+(pin.length>i?" on":"");}}
 
 
+// ─── Inspection starting point: Willamette Valley's inspection (categories and info-page fields) ─────────────
+async function wvInspectionSettings(){
+  var d = await fbGet("config", "accounts_willamette");
+  if(!d || !(d.cats||[]).length) d = await fbGet("config", "accounts");        // the older shared list
+  if(!d || !(d.cats||[]).length) return null;
+  return {cats: JSON.parse(JSON.stringify(d.cats||[])), inspFields: JSON.parse(JSON.stringify(d.inspFields||[]))};
+}
+
 // ─── Color scheme: a branch default, and an optional choice per person ───────────────────────────
 // Order of precedence: the person's own choice (dark or light) > the branch's default > dark.
 function themeSlug(){ return String((S.currentUser && S.currentUser.email) || loginEmail || "").toLowerCase().replace(/[^a-z0-9]/g,"_"); }
@@ -6763,6 +6771,11 @@ async function handleAction(a,v,el,e){
     await _db.collection("branches").doc(bId).set({name:bName, createdAt:new Date().toISOString()});
     try { await _db.collection("config").doc("branchSetup_"+bId).set({complete:false, branchName:bName, createdAt:new Date().toISOString()}); } catch(e){ showToast("Branch added, but its setup record could not be created: "+e.message); }
     // a new branch is secure from day one: its people get real sign-ins, so the database knows who they are
+    // a new branch starts from Willamette Valley's inspection; its own managers and technicians are added separately
+    try {
+      var wv = await wvInspectionSettings();
+      if(wv) await _db.collection("config").doc("accounts_"+bId).set({cats:wv.cats, inspFields:wv.inspFields, managers:[], techAccounts:[], trucks:[], updatedAt:new Date().toISOString()}, {merge:true});
+    } catch(e){ showToast("Branch added, but Willamette's inspection could not be copied: "+e.message); }
     try { var sf = {}; sf[bId] = true; await _db.collection("config").doc("security").set({branches:sf}, {merge:true}); _secureFlags = null; } catch(e){ showToast("Branch added, but it could not be marked secure: "+e.message); }
     showToast(bName+" added ✓ - add its main admin next");
     renderSuperAdmin();
@@ -7573,6 +7586,14 @@ async function handleAction(a,v,el,e){
   if(a==="del-tech-account") { delTechAccount(parseInt(v)); return; }
   if(a==="reset-tech-pin") { resetTechPin(parseInt(v)); return; }
   if(a==="assign-truck") { assignTruck(parseInt(v), el.value); return; }
+  if(a==="insp-copy-wv"){
+    if(!confirm("Restore the default inspection form?\n\nThis replaces this branch's inspection categories and info-page fields with the default. Your current inspection settings will be overwritten. You can still change anything afterward.")) return;
+    var wv2 = await wvInspectionSettings();
+    if(!wv2){ alert("The default inspection form could not be found."); return; }
+    S.cats = wv2.cats; S.inspFields = wv2.inspFields; save();
+    await saveAccountsToSheet();
+    showToast("Default inspection form restored ✓"); S.settingsTab="inspection"; renderSettings(); return;
+  }
   if(a==="theme-open"){ closeDrawer(); themeDialogOpen(); return; }
   if(a==="theme-close"){ themeDialogClose(); return; }
   if(a==="theme-user"){ await themeSetUser(v); themeRefreshUi(); return; }
@@ -11206,7 +11227,8 @@ function renderSettings(){
       +"<button class='btn bp' data-a='save-notif-config' style='width:100%;padding:12px;margin-top:8px;'>💾 Save Notification Settings</button>";
 
   } else if(tab==="inspection"){
-    var syncBtn = "<button class='btn bp' style='width:100%;padding:10px;margin-bottom:14px;' data-a='save-cats-to-sheet'>&#x1F4BE; Save Inspection Settings Now (changes also save by themselves)</button>";
+    var syncBtn = "<button class='btn bp' style='width:100%;padding:10px;margin-bottom:14px;' data-a='save-cats-to-sheet'>&#x1F4BE; Save Inspection Settings Now (changes also save by themselves)</button>"
+      + ((S.branch||"willamette")!=="willamette" && S.role==="manager" ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:13px;' data-a='insp-copy-wv'>Restore Default Inspection Form</button>" : "");
 
     var _tally = inspTallyData();
     var catRows = (S.cats||[]).map(function(c,ci){
