@@ -32,6 +32,9 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 body{background:#0a1628;color:#e2e8f0;font-family:'Segoe UI',sans-serif;min-height:100vh;font-size:15px;}
+/* Light color scheme: the whole app is flipped from dark to light, then pictures, the logo, signatures and documents are flipped back so they look normal */
+html.theme-light{filter:invert(1) hue-rotate(180deg);}
+html.theme-light img,html.theme-light canvas,html.theme-light video,html.theme-light iframe,html.theme-light embed,html.theme-light #logo-app,html.theme-light #logo-login{filter:invert(1) hue-rotate(180deg);}
 input,textarea,select,button{font-family:inherit;}
 .btn{cursor:pointer;border:none;border-radius:8px;font-weight:600;transition:all .15s;padding:10px 18px;font-size:14px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
 .btn:active{transform:scale(.97);}
@@ -209,14 +212,13 @@ input,textarea,select,button{font-family:inherit;}
 </div>
 
 <div id="app" style="display:none;">
-  <!-- v2.0.0 Welcome Splash - shows once -->
+  <!-- Welcome screen: shown for 3 seconds at every sign-in, for every branch -->
   <div id="welcome-splash" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:radial-gradient(ellipse at center,#0f1f38 0%,#070f1e 100%);overflow:hidden;">
-    <canvas id="firework-canvas" style="position:absolute;top:0;left:0;width:100%;height:100%;"></canvas>
     <div id="welcome-text" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:90%;text-align:center;animation:zoomPulse 1s cubic-bezier(.36,.07,.19,.97) forwards;">
-      <div style="font-size:18px;color:#f59e0b;font-weight:600;letter-spacing:4px;text-transform:uppercase;margin-bottom:8px;white-space:nowrap;">Fox Pest Control</div>
-      <div style="font-size:64px;font-weight:900;color:#e2e8f0;line-height:1;margin-bottom:8px;">Admin Hub</div>
-      <div style="font-size:80px;font-weight:900;background:linear-gradient(135deg,#f59e0b,#ef4444,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1;">2.0</div>
-      <div style="font-size:16px;color:#64748b;margin-top:16px;letter-spacing:2px;">🎉 Welcome to the future 🎉</div>
+      <div style="font-size:18px;color:#f59e0b;font-weight:600;letter-spacing:4px;text-transform:uppercase;margin-bottom:8px;">Fox Pest Control</div>
+      <div style="font-size:56px;font-weight:900;color:#e2e8f0;line-height:1.05;margin-bottom:18px;">Admin Hub</div>
+      <div id="ws-name" style="font-size:26px;font-weight:700;background:linear-gradient(135deg,#f59e0b,#ef4444);-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.2;"></div>
+      <div id="ws-branch" style="font-size:15px;color:#64748b;margin-top:10px;letter-spacing:2px;"></div>
     </div>
   </div>
 
@@ -245,6 +247,7 @@ input,textarea,select,button{font-family:inherit;}
   <div id="drawer" style="display:none;position:fixed;top:56px;left:50%;transform:translateX(-50%);width:280px;background:#0f1f38;border:1px solid #1e3a5f;border-radius:16px;z-index:8889;overflow:hidden;box-shadow:0 8px 40px rgba(0,0,0,0.8);">
     <div id="drawer-nav"></div>
     <div style="padding:10px 12px;border-top:1px solid #1e3a5f;">
+      <button data-a="theme-open" style="width:100%;background:transparent;color:#e2e8f0;border:1px solid #1e3a5f;padding:11px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;touch-action:manipulation;margin-bottom:8px;">🎨 Appearance</button>
       <button onclick="logout();closeDrawer();" style="width:100%;background:#1e3a5f;color:#e2e8f0;border:none;padding:12px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;touch-action:manipulation;">Exit / Logout</button>
     </div>
   </div>
@@ -438,9 +441,7 @@ function load(){
     lsSet("hub:orders", []);
   }
   // Load starred products
-  var starred = lsGet("hub:starredProducts");
-  if(starred) S.starredProducts = starred;
-  else S.starredProducts = {};
+  S.starredProducts = {};     // favorites belong to one person in one branch: loaded at sign-in by starLoad()
   // Load cart
   var savedCart = lsGet("hub:cart");
   if(savedCart && typeof savedCart === "object") S.cart = savedCart;
@@ -466,7 +467,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.15.11";
+const APP_VERSION = "6.16.1";
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
 
@@ -2461,6 +2462,9 @@ function bsHtml(){
     +(k.msg && k.msgKey==="sheets" ? "<div style='font-size:12px;margin-bottom:8px;color:"+(k.msgOk?"#22c55e":"#f87171")+";'>"+esc(k.msg)+"</div>" : "")
     +"<div style='font-size:11px;color:#94a3b8;margin-bottom:8px;'>Copies go in your folder from step 1. Or paste a link to a sheet you already have:</div>"
     +BS_SHEETS.map(function(f){ return bsItemHtml("sheet", f, (d.sheets||{})[f.k]); }).join("");
+  h += "<div style='font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;margin:16px 0 8px;'>3. Color scheme</div>"
+    +"<div class='card' style='padding:12px 14px;'><div style='font-size:12px;color:#94a3b8;margin-bottom:10px;'>Pick a look for your branch. Everyone can still choose their own later under ☰ Appearance.</div>"
+    +themeChoiceHtml("theme-branch", S._themeBranch==="light"?"light":"dark", [["dark","🌙 Darker"],["light","☀️ Lighter"]])+"</div>";
   h += "<button class='btn bp' style='width:100%;padding:13px;margin-top:14px;' data-a='bs-finish'"+(miss.length?" disabled":"")+">"+(done?"Save changes":"Finish setup")+"</button>";
   return h;
 }
@@ -4749,7 +4753,7 @@ async function gs(fn, data){
             });
           }).reduce(function(a,b){ return a.concat(b); }, []);
         }
-        if(coBranch) coData = coData.filter(function(c){ return !c.branch||c.branch===coBranch; });
+        if(coBranch) coData = coData.filter(function(c){ return (c.branch||"willamette")===coBranch; });
         return {checkouts: coData};
       }
       case "getProducts": {
@@ -4888,7 +4892,7 @@ async function gs(fn, data){
       }
       case "logAdjustment": {
         var adjId = data.id||"adj_"+Date.now();
-        await fbSet("adjustmentLog", adjId, Object.assign({}, data, {id:adjId}));
+        await fbSet("adjustmentLog", adjId, Object.assign({}, data, {id:adjId, branch:data.branch||S.branch||"willamette"}));
         // Update cache
         if(S._cachedAdjLog){
           S._cachedAdjLog.unshift([data.date,data.product,data.unit,data.qtyBefore,data.qtyAfter,data.change,data.tech,data.reason]);
@@ -4899,6 +4903,8 @@ async function gs(fn, data){
         await initFirebase();
         var logSnap = await _db.collection("adjustmentLog").get();
         var logDocs = logSnap.docs.map(function(d){ return d.data(); });
+        var logBranch = (data&&data.branch)||S.branch;
+        if(logBranch && logBranch!=="all") logDocs = logDocs.filter(function(o){ return (o.branch||"willamette")===logBranch; });
         // Sort by date descending in memory
         logDocs.sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); });
         if(logDocs.length > 500) logDocs = logDocs.slice(0,500);
@@ -4941,7 +4947,7 @@ async function gs(fn, data){
         });
         // Filter by branch
         var pendBranch3 = data&&data.branch;
-        if(pendBranch3) parsedPend = parsedPend.filter(function(o){ return !o.branch||o.branch===pendBranch3; });
+        if(pendBranch3) parsedPend = parsedPend.filter(function(o){ return (o.branch||"willamette")===pendBranch3; });
         return {orders: parsedPend};
       }
       case "savePendingOrder":
@@ -4976,7 +4982,7 @@ async function gs(fn, data){
       }
       case "addOrderHistory": {
         var ohId2 = "oh_"+Date.now();
-        await fbSet("orderHistory", ohId2, Object.assign({}, data, {id:ohId2, date:new Date().toISOString()}));
+        await fbSet("orderHistory", ohId2, Object.assign({}, data, {id:ohId2, branch:data.branch||S.branch||"willamette", date:new Date().toISOString()}));
         return {ok:true, id:ohId2};
       }
       case "getOrderHistory": {
@@ -4985,7 +4991,7 @@ async function gs(fn, data){
         var ohDocs = ohSnap.docs.map(function(d){ return d.data(); });
         // Filter by branch
         var ohBranch = data&&data.branch;
-        if(ohBranch) ohDocs = ohDocs.filter(function(o){ return !o.branch||o.branch===ohBranch; });
+        if(ohBranch) ohDocs = ohDocs.filter(function(o){ return (o.branch||"willamette")===ohBranch; });
         ohDocs.sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); });
         ohDocs.forEach(function(doc){
           if(typeof doc.items==="string") try{ doc.items=JSON.parse(doc.items); }catch(e){ doc.items=[]; }
@@ -4997,7 +5003,7 @@ async function gs(fn, data){
         var ohSnap2 = await _db.collection("orderHistory").get();
         var ohDocs2 = ohSnap2.docs.map(function(d){ return d.data(); });
         var ohBranch2 = data&&data.branch;
-        if(ohBranch2) ohDocs2 = ohDocs2.filter(function(o){ return !o.branch||o.branch===ohBranch2; });
+        if(ohBranch2) ohDocs2 = ohDocs2.filter(function(o){ return (o.branch||"willamette")===ohBranch2; });
         // Convert to array format analytics expects: [date, orderId, tech, product, qty, unit]
         var ohRows = [];
         ohDocs2.forEach(function(doc){
@@ -5050,7 +5056,7 @@ async function gs(fn, data){
           if(typeof rec.items === "string") try{ rec.items = JSON.parse(rec.items); }catch(e){ rec.items=[]; }
           if(typeof rec.receivedItems === "string") try{ rec.receivedItems = JSON.parse(rec.receivedItems); }catch(e){ rec.receivedItems={}; }
           return rec;
-        }).filter(function(r){ return !r.branch||r.branch===roBranch; });
+        }).filter(function(r){ return (r.branch||"willamette")===roBranch; });
         return {orders: roData};
       }
       case "saveSignRequest": {
@@ -5107,7 +5113,7 @@ async function gs(fn, data){
           if(typeof rec.scores === "string") try{ rec.scores = JSON.parse(rec.scores); }catch(e){ rec.scores={}; }
           if(typeof rec.comments === "string") try{ rec.comments = JSON.parse(rec.comments); }catch(e){ rec.comments={}; }
           return rec;
-        }).filter(function(r){ return !inspBranch || !r.branch || r.branch===inspBranch; });
+        }).filter(function(r){ return !inspBranch || (r.branch||"willamette")===inspBranch; });
         return {inspections: inspData};
       }
       case "saveInspectionPdf": {
@@ -5261,7 +5267,7 @@ async function gs(fn, data){
         var srDocs = srSnap.docs.map(function(d){ return Object.assign({_id:d.id},d.data()); });
         // Filter by branch
         var srBranch = data&&data.branch;
-        if(srBranch) srDocs = srDocs.filter(function(r){ return !r.branch||r.branch===srBranch; });
+        if(srBranch) srDocs = srDocs.filter(function(r){ return (r.branch||"willamette")===srBranch; });
         srDocs.sort(function(a,b){ return (b.createdAt||b.date||"").localeCompare(a.createdAt||a.date||""); });
         return {signRequests: srDocs};
       }
@@ -5328,6 +5334,12 @@ async function gs(fn, data){
         await initFirebase();
         var oooSnap = await _db.collection("oooForms").get();
         var oooForms = oooSnap.docs.map(function(d){ return d.data(); });
+        // Only this branch's forms. An older form with no branch tag belongs to Willamette, or to whichever branch has that technician.
+        var oooBranch = (data&&data.branch)||S.branch;
+        if(oooBranch && oooBranch!=="all"){
+          var myTechs = (S.techAccounts||[]).map(function(t){ return String(t.name||"").toLowerCase(); });
+          oooForms = oooForms.filter(function(f){ return f.branch ? f.branch===oooBranch : (oooBranch==="willamette" || myTechs.indexOf(String(f.techName||"").toLowerCase())>=0); });
+        }
         // Sort by createdAt descending in JS
         oooForms.sort(function(a,b){ return (b.createdAt||"").localeCompare(a.createdAt||""); });
         // Cache for badge counts
@@ -5767,7 +5779,9 @@ async function syncFromSheet(){
       var srResult = await gs("getSignRequestsServer", _syncBranch);
       var srArr = srResult && (srResult.signRequests || srResult.requests || []);
       if(srArr && srArr.length >= 0){
-        S.signRequests = srArr.map(function(r){
+        // A leftover record with no status and no document name is not a real request: it used to count as "Pending" here
+        // and then vanish when the Signatures page loaded, so the red badge came back at every sign-in
+        S.signRequests = srArr.filter(function(r){ return r && (r.status || r.docName); }).map(function(r){
           // Use Object.assign to preserve ALL fields from Firebase
           return Object.assign({}, r, {
             id: r.id||r._id,
@@ -5822,7 +5836,7 @@ async function syncFromSheet(){
     if(insp&&insp.inspections){
       // Filter inspections by branch
       var branchInsp = (insp.inspections||[]).filter(function(r){
-        return !r.branch || r.branch===(S.branch||"willamette");
+        return (r.branch||"willamette")===(S.branch||"willamette");
       });
       S.inspections = branchInsp;
       lsSet("hub:inspections",S.inspections);
@@ -6075,8 +6089,113 @@ function showSetPin(){
 function dots(){for(let i=0;i<4;i++){const d=document.getElementById("d"+i);if(d)d.className="pd"+(pin.length>i?" on":"");}}
 
 
+// ─── Color scheme: a branch default, and an optional choice per person ───────────────────────────
+// Order of precedence: the person's own choice (dark or light) > the branch's default > dark.
+function themeSlug(){ return String((S.currentUser && S.currentUser.email) || loginEmail || "").toLowerCase().replace(/[^a-z0-9]/g,"_"); }
+function themeUserKey(){ return "hub:theme:"+(S.branch||"willamette")+":"+themeSlug(); }
+function themeBranchKey(){ return "hub:themeBranch:"+(S.branch||"willamette"); }
+function themeEffective(){ var u = S._themeUser||"auto"; return (u==="dark"||u==="light") ? u : (S._themeBranch==="light" ? "light" : "dark"); }
+function themeApply(){
+  var light = themeEffective()==="light";
+  document.documentElement.classList.toggle("theme-light", light);
+  var m = document.querySelector("meta[name=theme-color]"); if(m) m.setAttribute("content", light ? "#f5e9d7" : "#0a1628");
+}
+function themeReset(){ S._themeUser = "auto"; S._themeBranch = "dark"; themeApply(); }
+async function themeLoad(){
+  S._themeUser = lsGet(themeUserKey()) || "auto";
+  S._themeBranch = lsGet(themeBranchKey()) || "dark";
+  themeApply();                                           // this device's last choice first, so there is no flash
+  var u0 = themeUserKey(), b0 = S.branch;
+  try {
+    var bd = await fbGet("config", "theme_"+(S.branch||"willamette"));
+    var ud = await fbGet("config", "prefs_"+(S.branch||"willamette")+"_"+themeSlug());
+    if(u0 !== themeUserKey() || b0 !== S.branch || !S.role) return;       // signed out or switched while loading
+    if(bd && bd.theme){ S._themeBranch = bd.theme; lsSet(themeBranchKey(), bd.theme); }
+    if(ud && ud.theme){ S._themeUser = ud.theme; lsSet(themeUserKey(), ud.theme); }
+    themeApply();
+  } catch(e){ console.warn("Theme load:", e.message); }
+}
+function themeCanSetBranch(){ return !!(S.role==="manager" && (homeIsAdmin() || bsNewBranchMgr())) || S.role==="superadmin"; }
+async function themeSetUser(v){
+  S._themeUser = v; lsSet(themeUserKey(), v); themeApply();
+  try { await fbSet("config", "prefs_"+(S.branch||"willamette")+"_"+themeSlug(), {theme:v, updatedAt:new Date().toISOString()}); } catch(e){ console.warn("Theme save:", e.message); }
+}
+async function themeSetBranch(v){
+  if(!themeCanSetBranch()){ showToast("Only the branch's main admin can change the branch color scheme."); return; }
+  S._themeBranch = v; lsSet(themeBranchKey(), v); themeApply();
+  try { await fbSet("config", "theme_"+(S.branch||"willamette"), {theme:v, updatedBy:(S.currentUser&&S.currentUser.email)||"", updatedAt:new Date().toISOString()}); showToast("Branch color scheme saved ✓"); }
+  catch(e){ showToast("Could not save the branch color scheme: "+e.message); }
+}
+function themeChoiceHtml(act, cur, opts){
+  return "<div style='display:flex;gap:8px;flex-wrap:wrap;'>"+opts.map(function(o){
+    return "<button class='btn "+(cur===o[0]?"bp":"bg")+"' style='flex:1;min-width:90px;padding:10px 8px;font-size:13px;' data-a='"+act+"' data-v='"+o[0]+"'>"+o[1]+"</button>";
+  }).join("")+"</div>";
+}
+function themeBodyHtml(){
+  var u = S._themeUser||"auto", b = S._themeBranch==="light" ? "light" : "dark";
+  var h = "<div class='card' style='padding:14px;margin-bottom:12px;'><div style='font-weight:700;font-size:14px;margin-bottom:4px;'>My screen</div>"
+    +"<div style='font-size:12px;color:#94a3b8;margin-bottom:10px;'>Only affects you, on any device you sign in to.</div>"
+    +themeChoiceHtml("theme-user", u, [["auto","Branch default ("+(b==="light"?"Light":"Dark")+")"],["dark","🌙 Dark"],["light","☀️ Light"]])+"</div>";
+  if(themeCanSetBranch()) h += "<div class='card' style='padding:14px;margin-bottom:12px;'><div style='font-weight:700;font-size:14px;margin-bottom:4px;'>Branch default</div>"
+    +"<div style='font-size:12px;color:#94a3b8;margin-bottom:10px;'>What everyone at "+esc(S.branchName||"this branch")+" sees unless they choose their own.</div>"
+    +themeChoiceHtml("theme-branch", b, [["dark","🌙 Dark"],["light","☀️ Light"]])+"</div>";
+  return h;
+}
+function themeDialogOpen(){
+  var d = document.getElementById("theme-dlg");
+  if(!d){ d = document.createElement("div"); d.id = "theme-dlg"; (document.getElementById("app")||document.body).appendChild(d); }
+  d.style.cssText = "position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;padding:16px;";
+  d.innerHTML = "<div style='background:#0f1f38;border:1px solid #1e3a5f;border-radius:16px;padding:16px;width:100%;max-width:420px;max-height:90vh;overflow:auto;'>"
+    +"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;'><h2 style='font-size:18px;font-weight:700;'>Appearance</h2><button class='btn bg' style='padding:4px 12px;' data-a='theme-close'>✕</button></div>"
+    +themeBodyHtml()+"</div>";
+  d.onclick = function(ev){ if(ev.target===d) themeDialogClose(); };
+}
+function themeDialogClose(){ var d = document.getElementById("theme-dlg"); if(d) d.remove(); }
+function themeRefreshUi(){ if(document.getElementById("theme-dlg")) themeDialogOpen(); if(S.tab==="settings") renderSettings(); }
+
+// Favorite products are kept per person and per branch (on this device), never shared between accounts
+function starKey(){
+  var em = String((S.currentUser && S.currentUser.email) || loginEmail || "").toLowerCase();
+  return "hub:starred:"+(S.branch||"willamette")+":"+em;
+}
+function starLoad(){
+  var k = starKey(), v = lsGet(k);
+  if(!v){
+    // one-time move of the old shared list to the first Willamette sign-in on this device, then it is gone
+    var old = lsGet("hub:starredProducts");
+    if(old && (S.branch||"willamette")==="willamette"){ v = old; lsSet(k, v); }
+    if(old) lsSet("hub:starredProducts", null);
+  }
+  S.starredProducts = v || {};
+  starSync(k);
+}
+function starDocId(){
+  var em = String((S.currentUser && S.currentUser.email) || loginEmail || "").toLowerCase().replace(/[^a-z0-9]/g,"_");
+  return "favorites_"+(S.branch||"willamette")+"_"+em;
+}
+// Favorites live in the database, so they follow a person to any device. This device's copy shows instantly; the database copy then takes over.
+async function starSync(localKey){
+  var id = starDocId(), branchAtStart = S.branch, userAtStart = starKey();
+  try {
+    var doc = await fbGet("config", id);
+    if(userAtStart !== starKey() || branchAtStart !== S.branch) return;          // they signed out or switched while this loaded
+    if(doc && Array.isArray(doc.ids)){
+      var m = {}; doc.ids.forEach(function(x){ m[x] = true; });
+      S.starredProducts = m; lsSet(localKey, m);
+      if(S.role) render();
+    } else if(Object.keys(S.starredProducts||{}).length){
+      await fbSet("config", id, {ids:Object.keys(S.starredProducts), updatedAt:new Date().toISOString()});   // first time: this device's list moves up
+    }
+  } catch(e){ console.warn("Favorites sync:", e.message); }
+}
+function starSave(){
+  lsSet(starKey(), S.starredProducts);
+  fbSet("config", starDocId(), {ids:Object.keys(S.starredProducts||{}), updatedAt:new Date().toISOString()}).catch(function(e){ console.warn("Favorites save:", e.message); });
+}
 function login(role){
   S.role=role;
+  starLoad();
+  themeLoad();
   S.tab="dashboard";
   if(S.currentUser) S.managerName=S.currentUser.name;
   if(role==="tech" && S.currentUser){ S.checkTech=S.currentUser.name; S.currentTech=S.currentUser.name; }
@@ -6217,7 +6336,7 @@ function logout(){
   try { if(_auth && _auth.currentUser && !_auth.currentUser.isAnonymous){ reauth = _auth.signOut().then(function(){ return fbSignIn(); }).catch(function(){}); } } catch(e){}
   S._est = null; S._estView = "list";
   S.role=null; S.currentUser=null; S.checkTech=""; pin=""; loginEmail=""; loginRole="";
-  S.branch=null; S.branchName=null; S.branchChosen=false; S._saViewBranch=null; S.branchSetup=null; S._bs=null;
+  S.branch=null; S.branchName=null; S.branchChosen=false; S._saViewBranch=null; S.branchSetup=null; S._bs=null; S.starredProducts={}; themeReset(); themeDialogClose();
   lsSet("hub:branch",null); lsSet("hub:branchName",null); lsSet("hub:branchChosen",false);
   document.getElementById("app").style.display="none";
   var loginDiv = document.getElementById("login");
@@ -6486,7 +6605,7 @@ async function handleAction(a,v,el,e){
     if(!S.starredProducts) S.starredProducts={};
     if(S.starredProducts[v]) delete S.starredProducts[v];
     else S.starredProducts[v]=true;
-    lsSet("hub:starredProducts",S.starredProducts);
+    starSave();
     // Use filterProductList if on checkout page to keep keyboard open
     if(S.tab==="checkout" && S._checkView!=="cart") filterProductList();
     else renderCheckout();
@@ -6947,7 +7066,7 @@ async function handleAction(a,v,el,e){
     var newForm = {
       id:"ooo_"+Date.now(), techName:techSel.value, techEmail:techAcc?techAcc.email:"",
       quarter:qSel?qSel.value:"Q"+(Math.ceil((new Date().getMonth()+1)/3))+" "+new Date().getFullYear(),
-      createdBy:S.managerName, createdAt:new Date().toISOString(), status:"Sent"
+      createdBy:S.managerName, createdAt:new Date().toISOString(), status:"Sent", branch:S.branch||"willamette"
     };
     gs("saveOOOForm", newForm).then(function(){
       // Email tech
@@ -7454,6 +7573,11 @@ async function handleAction(a,v,el,e){
   if(a==="del-tech-account") { delTechAccount(parseInt(v)); return; }
   if(a==="reset-tech-pin") { resetTechPin(parseInt(v)); return; }
   if(a==="assign-truck") { assignTruck(parseInt(v), el.value); return; }
+  if(a==="theme-open"){ closeDrawer(); themeDialogOpen(); return; }
+  if(a==="theme-close"){ themeDialogClose(); return; }
+  if(a==="theme-user"){ await themeSetUser(v); themeRefreshUi(); return; }
+  if(a==="theme-branch"){ await themeSetBranch(v); themeRefreshUi(); return; }
+  if(a==="send-invite") { await sendTechInvite(parseInt(v)); return; }
   if(a==="send-login-email") { sendLoginEmail("tech", parseInt(v)); return; }
   if(a==="send-mgr-login-email") { sendLoginEmail("manager", parseInt(v)); return; }
   if(a==="ti-add-prod") { tiAddProd(); return; }
@@ -10415,7 +10539,7 @@ async function renderOOOManager(pg){
     var forms = result && result.forms ? result.forms : [];
     // Filter by current branch
     var myBranch2 = S.branch||"willamette";
-    forms = forms.filter(function(f){ return !f.branch||f.branch===myBranch2; });
+    forms = forms.filter(function(f){ return (f.branch||"willamette")===myBranch2; });
     var listDiv = document.getElementById("ooo-list");
     if(!listDiv) return;
 
@@ -10454,7 +10578,7 @@ async function renderOOOTech(pg){
     var myName2 = S.currentTech||S.managerName||"";
     var myBranch = S.branch||"willamette";
     var myForms = forms.filter(function(f){ 
-      return f.techName===myName2 && f.status!=="Archived" && (!f.branch||f.branch===myBranch); 
+      return f.techName===myName2 && f.status!=="Archived" && ((f.branch||"willamette")===myBranch); 
     });
     var listDiv = document.getElementById("ooo-tech-list");
     if(!listDiv) return;
@@ -10917,6 +11041,7 @@ function renderSettings(){
     {id:"notifications",l:"Notifications"}
   ];
   if(homeCanEdit()) tabs.push({id:"homescreen",l:"Home Screen"});
+  tabs.push({id:"appearance",l:"Appearance"});
   if(bsCanSetup()) tabs.push({id:"branchsetup",l:"Branch Setup"});
 
   const tabBar = "<div style='display:flex;gap:6px;margin-bottom:16px;overflow-x:auto;padding-bottom:4px;'>"
@@ -11165,6 +11290,7 @@ function renderSettings(){
   }
 
   if(tab==="branchsetup") body = bsHtml();
+  if(tab==="appearance") body = "<h2 style='font-size:18px;font-weight:700;margin-bottom:12px;'>Appearance</h2>"+themeBodyHtml();
   pg.innerHTML = "<h2 style='font-size:20px;font-weight:700;margin-bottom:12px;'>Settings</h2>"
     +tabBar+body;
 
@@ -11482,9 +11608,10 @@ async function tiSubmit(){
   var inv = S.truckInventories[techName];
   inv.truck = truck;
 
-  // Read current qty values from inputs
+  // Read the typed counts into a copy first: nothing on the technician's screen changes until the count is really saved
   var variances = [];
-  (inv.products||[]).forEach(function(p, i){
+  var newProducts = (inv.products||[]).map(function(p, i){
+    var np = Object.assign({}, p);
     var inp = document.getElementById("ti-qty-"+i);
     if(inp){
       var newQty = parseInt(inp.value)||0;
@@ -11493,25 +11620,35 @@ async function tiSubmit(){
       if(prev > 0 && newQty < prev * 0.5){
         variances.push({name:p.name, prev:prev, current:newQty, unit:p.unit, drop:Math.round((1-(newQty/prev))*100)});
       }
-      p.prevQty = prev;
-      p.qty = newQty;
+      np.prevQty = prev;
+      np.qty = newQty;
     }
+    return np;
   });
+  var submittedAt = new Date().toISOString();
 
-  inv.lastSubmit = new Date().toISOString();
-  save();
-
-  // Log to Firebase & sheet BEFORE re-rendering
+  // Save to the database BEFORE telling the technician it worked. A failed save used to be hidden, so the count looked
+  // submitted on the phone while the manager never received it (and showed the technician as overdue).
+  var saved = false, saveErr = "";
   try {
-    await gs("logTruckInventoryServer", {
+    var logRes = await gs("logTruckInventoryServer", {
       techName: techName,
       truck: truck || inv.truck || "",
       branch: S.branch || "willamette",
-      products: inv.products || [],
-      lastSubmit: inv.lastSubmit,
-      date: inv.lastSubmit
+      products: newProducts,
+      lastSubmit: submittedAt,
+      date: submittedAt
     });
-  } catch(e){ console.warn("Firebase truck inventory log:", e); }
+    saved = !(logRes && logRes.ok===false);
+    if(!saved) saveErr = (logRes && logRes.error) || "";
+  } catch(e){ saveErr = e.message || String(e); console.warn("Truck inventory save:", e); }
+  if(!saved){
+    alert("Your count was NOT saved, so your manager has not received it.\n\nCheck your connection and tap Submit again. If it keeps failing, tell your manager."+(saveErr ? "\n\n("+saveErr+")" : ""));
+    return;
+  }
+  inv.products = newProducts;
+  inv.lastSubmit = submittedAt;
+  save();
 
   // Second sheet log removed - was creating UNKNOWN records in Firebase
 
@@ -11970,7 +12107,7 @@ function renderRestock(){
 
   // Menu view
   // Filter by current branch
-  S.restockOrders = (S.restockOrders||[]).filter(function(o){ return !o.branch||o.branch===(S.branch||"willamette"); });
+  S.restockOrders = (S.restockOrders||[]).filter(function(o){ return (o.branch||"willamette")===(S.branch||"willamette"); });
   const pending = S.restockOrders.filter(function(o){ return o.status==="Pending"||o.status==="Partial"; });
   pg.innerHTML = "<h2 style='font-size:20px;font-weight:700;margin-bottom:6px;'>Restock Orders</h2>"
     +"<p style='color:#475569;font-size:13px;margin-bottom:24px;'>Manage warehouse restocking for "+(S.branchName||"Willamette Valley")+".</p>"
@@ -13259,7 +13396,7 @@ async function renderSign(skipReload){
             sr.raData = local.raData;
           }
         });
-        S.signRequests = sheetReqs;
+        S.signRequests = sheetReqs.filter(function(r){ return r && (r.status || r.docName); });
         lsSet("hub:signRequests", S.signRequests);
       }
     } catch(e){ console.warn("Load sign requests:", e); }
@@ -14882,6 +15019,26 @@ async function submitRAForm(){
   });
 })();
 
+// Invite button on a technician: the same welcome email managers get, with this branch's name and a temporary PIN
+async function sendTechInvite(idx){
+  var acct = S.techAccounts[idx];
+  if(!acct){ showToast("Account not found."); return; }
+  if(!acct.email){ alert("No email address is set for "+acct.name+". Add their email first."); return; }
+  if(!(acct.isTemp && tmpPinOf(acct))){
+    // a PIN that is already in use (or was created in an earlier session) can't be shown again, so a new temporary one is made
+    var msg = acct.isTemp ? "The temporary PIN for "+acct.name+" can't be shown again." : acct.name+" has already set their own PIN.";
+    if(!confirm(msg+"\n\nSet a new temporary PIN and send them the invite?")) return;
+    var np = prompt("New temporary PIN for "+acct.name+" (exactly 4 digits):");
+    if(!/^[0-9]{4}$/.test(np||"")){ alert("The temporary PIN must be exactly 4 digits - the login keypad only accepts 4."); return; }
+    acct.pin = ""; acct.tempPin = np; acct.isTemp = true; acct.needsReset = false;
+    S.techAccounts[idx] = acct; save();
+    await saveAccountsToSheet();
+  }
+  showToast("Sending invite...");
+  var res = await saSendWelcome(acct, S.branchName || "your branch");
+  showToast(res.ok ? "Invite sent to "+acct.email+" ✓" : (res.error==="nopin" ? "Couldn't send: use Reset PIN first, then Invite" : "Invite didn't send: "+res.error));
+}
+
 async function sendLoginEmail(role, idx){
   const acct = role==="manager" ? S.managers[idx] : S.techAccounts[idx];
   if(!acct){ alert("Account not found."); return; }
@@ -15245,96 +15402,22 @@ setTimeout(function(){ if(!S.role) loadBranchList(); }, 100);
 
 // v2.0.0 Welcome splash - called after login
 function showWelcomeSplash(){
-  var splashKey = "hub:splash_v207";
-  var firstSeen = localStorage.getItem(splashKey);
-  var now = Date.now();
-  var oneWeek = 7 * 24 * 60 * 60 * 1000;
-  if(!firstSeen){
-    localStorage.setItem(splashKey, String(now));
-  } else if(now - parseInt(firstSeen) > oneWeek){
-    return; // More than a week has passed, stop showing
-  }
-
   var splash = document.getElementById("welcome-splash");
   if(!splash) return;
+  var who = String((S.currentUser && S.currentUser.name) || S.managerName || S.currentTech || "").trim().split(" ")[0];
+  var nm = document.getElementById("ws-name"), br = document.getElementById("ws-branch");
+  if(nm) nm.textContent = who ? "Welcome, "+who : "Welcome";
+  if(br) br.textContent = S.branchName || "";
+  splash.classList.remove("fade-out");
   splash.style.display = "flex";
-
-  // Fireworks
-  var canvas = document.getElementById("firework-canvas");
-  var ctx = canvas.getContext("2d");
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-
-  var particles = [];
-  var colors = ["#f59e0b","#ef4444","#8b5cf6","#22c55e","#3b82f6","#ec4899","#fff"];
-
-  function spawnFirework(x, y){
-    for(var i=0;i<60;i++){
-      var angle = (Math.PI*2/60)*i;
-      var speed = 2+Math.random()*6;
-      particles.push({
-        x:x, y:y,
-        vx:Math.cos(angle)*speed,
-        vy:Math.sin(angle)*speed,
-        life:1, decay:0.012+Math.random()*0.015,
-        size:2+Math.random()*3,
-        color:colors[Math.floor(Math.random()*colors.length)]
-      });
-    }
-  }
-
-  // Launch fireworks at intervals
-  var fw_times = [200,500,800,1100,1400,1700,2000,2300];
-  fw_times.forEach(function(t, i){
-    setTimeout(function(){
-      var x = canvas.width*(0.2+Math.random()*0.6);
-      var y = canvas.height*(0.15+Math.random()*0.5);
-      spawnFirework(x, y);
-    }, t);
-  });
-
-  var animId;
-  function drawParticles(){
-    ctx.fillStyle = "rgba(7,15,30,0.15)";
-    ctx.fillRect(0,0,canvas.width,canvas.height);
-    particles = particles.filter(function(p){ return p.life>0; });
-    particles.forEach(function(p){
-      ctx.globalAlpha = p.life;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size*p.life, 0, Math.PI*2);
-      ctx.fill();
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.08; // gravity
-      p.life -= p.decay;
-    });
-    ctx.globalAlpha = 1;
-    if(particles.length > 0 || Date.now() - startTime < 3000){
-      animId = requestAnimationFrame(drawParticles);
-    }
-  }
-
-  var startTime = Date.now();
-  drawParticles();
-
-  // Auto-dismiss after 3.5s
-  setTimeout(function(){
+  var done = false;
+  function close(){
+    if(done) return; done = true;
     splash.classList.add("fade-out");
-    setTimeout(function(){
-      splash.style.display = "none";
-      cancelAnimationFrame(animId);
-    }, 800);
-  }, 3500);
-
-  // Tap to dismiss early
-  splash.addEventListener("click", function(){
-    splash.classList.add("fade-out");
-    setTimeout(function(){
-      splash.style.display = "none";
-      cancelAnimationFrame(animId);
-    }, 800);
-  });
+    setTimeout(function(){ splash.style.display = "none"; }, 500);
+  }
+  setTimeout(close, 3000);                        // stays for 3 seconds
+  splash.onclick = close;                         // or tap to continue sooner
 }
 
 // Show login right away from cached data
