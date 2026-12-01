@@ -467,7 +467,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.16.5";
+const APP_VERSION = "6.16.6";
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
 
@@ -11269,7 +11269,7 @@ function renderSettings(){
   } else if(tab==="inspection"){
     var syncBtn = "<button class='btn bp' style='width:100%;padding:10px;margin-bottom:14px;' data-a='save-cats-to-sheet'>&#x1F4BE; Save Inspection Settings Now (changes also save by themselves)</button>"
       + ((S.branch||"willamette")!=="willamette" && (S.role==="manager"||S.role==="superadmin") ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:13px;' data-a='insp-copy-wv'>Restore Default Inspection Form</button>" : "") + ((S.role==="manager"||S.role==="superadmin") ? "<div style='display:flex;gap:8px;margin-bottom:14px;'><button class='btn bg' style='flex:1;padding:10px;font-size:12px;' data-a='insp-export'>Copy this inspection</button><button class='btn bg' style='flex:1;padding:10px;font-size:12px;' data-a='insp-import'>Import an inspection</button></div>" : "")
-      + (S.role==="superadmin" ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:12px;' data-a='insp-set-default'>Make this the default for new branches</button>" : "");
+      + ((S.role==="superadmin" || (typeof SUPER_ADMINS!=="undefined" && SUPER_ADMINS.indexOf(((S.currentUser&&S.currentUser.email)||S.loginEmail||"").toLowerCase())>=0) || (typeof SUPER_ADMINS!=="undefined" && SUPER_ADMINS.indexOf((S.currentUser&&S.currentUser.email)||S.loginEmail||"")>=0)) ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:12px;' data-a='insp-set-default'>Make this the default for new branches</button>" : "");
 
     var _tally = inspTallyData();
     var catRows = (S.cats||[]).map(function(c,ci){
