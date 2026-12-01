@@ -467,7 +467,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.16.4";
+const APP_VERSION = "6.16.5";
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
 
@@ -6089,9 +6089,41 @@ function showSetPin(){
 function dots(){for(let i=0;i<4;i++){const d=document.getElementById("d"+i);if(d)d.className="pd"+(pin.length>i?" on":"");}}
 
 
+// Inspection export / import / default (works without reading another database)
+function inspJsonDialog(mode){
+  var old=document.getElementById("insp-json-ov"); if(old) old.remove();
+  var txt = mode==="export" ? JSON.stringify({foxInspection:1, cats:S.cats||[], inspFields:S.inspFields||[]}) : "";
+  var ov=document.createElement("div"); ov.id="insp-json-ov";
+  ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;";
+  ov.innerHTML="<div style='background:#0f1f3a;border:1px solid #1e3a5f;border-radius:12px;padding:16px;width:100%;max-width:520px;'>"
+    +"<div style='font-size:16px;font-weight:700;margin-bottom:6px;'>"+(mode==="export"?"Copy this inspection":"Import an inspection")+"</div>"
+    +"<div style='font-size:12px;color:#94a3b8;margin-bottom:10px;'>"+(mode==="export"?"Select all of the text below, copy it, then paste it into Import on the other app or branch.":"Paste the copied inspection text here. It replaces this branch's inspection questions and info-page fields.")+"</div>"
+    +"<textarea id='insp-json-ta' style='width:100%;height:180px;font-size:12px;'></textarea>"
+    +"<div style='display:flex;gap:8px;margin-top:10px;'>"
+    +(mode==="export"?"<button class='btn bp' id='insp-json-copy' style='flex:1;padding:10px;'>Copy</button>":"<button class='btn bp' id='insp-json-go' style='flex:1;padding:10px;'>Import</button>")
+    +"<button class='btn bg' id='insp-json-x' style='flex:1;padding:10px;'>Close</button></div></div>";
+  document.body.appendChild(ov);
+  var ta=document.getElementById("insp-json-ta"); ta.value=txt;
+  document.getElementById("insp-json-x").onclick=function(){ ov.remove(); };
+  if(mode==="export"){
+    ta.focus(); ta.select();
+    document.getElementById("insp-json-copy").onclick=function(){ ta.focus(); ta.select(); try{ document.execCommand("copy"); }catch(e){} try{ navigator.clipboard.writeText(ta.value); }catch(e){} showToast("Copied ✓"); };
+  } else {
+    document.getElementById("insp-json-go").onclick=async function(){
+      var o; try { o=JSON.parse(ta.value.trim()); } catch(e){ alert("That text isn't a copied inspection. Copy it again and paste all of it."); return; }
+      if(!o || !Array.isArray(o.cats) || !o.cats.length){ alert("That text doesn't contain an inspection."); return; }
+      if(!confirm("Replace this branch's inspection with the imported one?")) return;
+      S.cats=o.cats; S.inspFields=Array.isArray(o.inspFields)?o.inspFields:[]; save();
+      await saveAccountsToSheet(); ov.remove();
+      showToast("Inspection imported ✓"); S.settingsTab="inspection"; renderSettings();
+    };
+  }
+}
 // ─── Inspection starting point: Willamette Valley's inspection (categories and info-page fields) ─────────────
 async function wvInspectionSettings(){
-  var d = await fbGet("config", "accounts_willamette");
+  var d = null;
+  try { d = await fbGet("config", "defaultInspection"); } catch(e){}
+  if(!d || !(d.cats||[]).length) d = await fbGet("config", "accounts_willamette");
   if(!d || !(d.cats||[]).length) d = await fbGet("config", "accounts");        // the older shared list
   if(!d || !(d.cats||[]).length) return null;
   return {cats: JSON.parse(JSON.stringify(d.cats||[])), inspFields: JSON.parse(JSON.stringify(d.inspFields||[]))};
@@ -7586,6 +7618,14 @@ async function handleAction(a,v,el,e){
   if(a==="del-tech-account") { delTechAccount(parseInt(v)); return; }
   if(a==="reset-tech-pin") { resetTechPin(parseInt(v)); return; }
   if(a==="assign-truck") { assignTruck(parseInt(v), el.value); return; }
+  if(a==="insp-export"){ inspJsonDialog("export"); return; }
+  if(a==="insp-import"){ inspJsonDialog("import"); return; }
+  if(a==="insp-set-default"){
+    if(!confirm("Make this branch's inspection the default for new branches and for Restore Default Inspection Form?")) return;
+    try { await fbSet("config","defaultInspection",{cats:JSON.parse(JSON.stringify(S.cats||[])), inspFields:JSON.parse(JSON.stringify(S.inspFields||[])), updatedAt:new Date().toISOString()}); showToast("Default inspection saved ✓"); }
+    catch(e){ alert("Could not save the default: "+e.message); }
+    return;
+  }
   if(a==="insp-copy-wv"){
     if(!confirm("Restore the default inspection form?\n\nThis replaces this branch's inspection categories and info-page fields with the default. Your current inspection settings will be overwritten. You can still change anything afterward.")) return;
     var wv2 = await wvInspectionSettings();
@@ -11228,7 +11268,8 @@ function renderSettings(){
 
   } else if(tab==="inspection"){
     var syncBtn = "<button class='btn bp' style='width:100%;padding:10px;margin-bottom:14px;' data-a='save-cats-to-sheet'>&#x1F4BE; Save Inspection Settings Now (changes also save by themselves)</button>"
-      + ((S.branch||"willamette")!=="willamette" && (S.role==="manager"||S.role==="superadmin") ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:13px;' data-a='insp-copy-wv'>Restore Default Inspection Form</button>" : "");
+      + ((S.branch||"willamette")!=="willamette" && (S.role==="manager"||S.role==="superadmin") ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:13px;' data-a='insp-copy-wv'>Restore Default Inspection Form</button>" : "") + ((S.role==="manager"||S.role==="superadmin") ? "<div style='display:flex;gap:8px;margin-bottom:14px;'><button class='btn bg' style='flex:1;padding:10px;font-size:12px;' data-a='insp-export'>Copy this inspection</button><button class='btn bg' style='flex:1;padding:10px;font-size:12px;' data-a='insp-import'>Import an inspection</button></div>" : "")
+      + (S.role==="superadmin" ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:12px;' data-a='insp-set-default'>Make this the default for new branches</button>" : "");
 
     var _tally = inspTallyData();
     var catRows = (S.cats||[]).map(function(c,ci){
