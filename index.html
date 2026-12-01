@@ -467,7 +467,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.16.3";
+const APP_VERSION = "6.16.4";
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
 
@@ -11228,7 +11228,7 @@ function renderSettings(){
 
   } else if(tab==="inspection"){
     var syncBtn = "<button class='btn bp' style='width:100%;padding:10px;margin-bottom:14px;' data-a='save-cats-to-sheet'>&#x1F4BE; Save Inspection Settings Now (changes also save by themselves)</button>"
-      + ((S.branch||"willamette")!=="willamette" && S.role==="manager" ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:13px;' data-a='insp-copy-wv'>Restore Default Inspection Form</button>" : "");
+      + ((S.branch||"willamette")!=="willamette" && (S.role==="manager"||S.role==="superadmin") ? "<button class='btn bg' style='width:100%;padding:10px;margin-bottom:14px;font-size:13px;' data-a='insp-copy-wv'>Restore Default Inspection Form</button>" : "");
 
     var _tally = inspTallyData();
     var catRows = (S.cats||[]).map(function(c,ci){
