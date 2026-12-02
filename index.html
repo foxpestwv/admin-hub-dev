@@ -467,7 +467,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.16.13";
+const APP_VERSION = "6.16.14";
 function isLowStock(p){ if(!p||p.lowOff) return false; return (Number(p.qty)||0) <= (Number(p.lowAt)||0); }
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
@@ -3461,16 +3461,18 @@ function rsNewCode(){
 function rsProduct(id){ return (S.products||[]).find(function(x){ return x.id===id; }) || null; }
 function rsPurposeLabel(rs){
   if(rs.kind==="register"){ var p = rsProduct(rs.productId); return "Registering a barcode" + (p ? ": "+p.name : ""); }
+  if(rs.kind==="restock") return "Building a restock request";
   if(rs.kind==="cart") return "Adding to the cart";
   if(rs.kind==="count") return rs.mode==="add" ? "Receiving stock" : "Counting stock";
   return "Looking up products";
 }
 function rsTitle(rs){
   if(rs.kind==="register"){ var p = rsProduct(rs.productId); return "Register barcode" + (p ? ": "+p.name : ""); }
-  return {cart:"Scan items into the cart", count:"Count stock by scanning"}[rs.kind] || "Scan a barcode";
+  return {restock:"Scan items into the restock request", cart:"Scan items into the cart", count:"Count stock by scanning"}[rs.kind] || "Scan a barcode";
 }
 function rsHint(rs){
   if(rs.kind==="register") return "Scan the barcode on the product.";
+  if(rs.kind==="restock") return "Scan a product, then type the quantity on the computer.";
   if(rs.kind==="cart") return "Each scan adds one to the cart.";
   if(rs.kind==="count") return "Each scan adds one to the count. Nothing changes in inventory until you tap Apply.";
   return "Scan any barcode. A known product opens its card. A new barcode lets you assign it to a product or create one.";
@@ -3589,6 +3591,10 @@ async function rsHandleScan(code){
     rsShowModal(); return;
   }
   if(!p){ rs.unknown[code] = (rs.unknown[code]||0)+1; scanBeep("no"); rsReport(false, "⚠ Not in the system"); rsRenderList(); return; }
+  if(S.tab==="restock" && (rs.kind==="cart" || rs.kind==="restock")){      // on the restock page, scans build the restock request, never the cart
+    rs.kind = "restock"; scanBeep("ok"); rsReport(true, "✓ "+p.name+" - enter the quantity on the computer", p); restockScanned(p.id, p.name, code); rsRenderList(); return;
+  }
+  if(rs.kind==="restock"){ scanBeep("ok"); rsReport(true, "✓ "+p.name, p); restockScanned(p.id, p.name, code); rsRenderList(); return; }
   if(rs.kind==="cart"){
     if(!S.cart) S.cart = {};
     S.cart[p.id] = (S.cart[p.id]||0)+1; lsSet("hub:cart", S.cart); updateCartBadge();
@@ -12402,34 +12408,61 @@ function restockAddProd(){
   renderRestock();
 }
 
-// Scan products to build a restock request: each scan adds 1 to that product's order quantity.
+// Scan products to build a restock request: scan once, then type how many to order.
 function restockScan(){
   snapshotRestockQtys();
+  if(scanIsDesktop() && !S._scanLocalCamera){ rsOpen("restock"); return; }
   var r = startScanner("pull", null, restockScanned);
   Promise.resolve(r).then(function(){
     var t = document.getElementById("scanner-title"); if(t) t.textContent = "Scan to Restock";
-    var h = document.getElementById("scanner-hint"); if(h) h.textContent = "Each scan adds 1 to the restock request. Close this when you are done.";
+    var h = document.getElementById("scanner-hint"); if(h) h.textContent = "Scan a product, then enter the quantity to order. Close this when you are done.";
   }).catch(function(){});
 }
 function restockScanned(pid, name, code){
   var p = (S.products||[]).find(function(x){ return x.id===pid; });
   if(!p) return;
+  var wasActive = (typeof _scannerActive!=="undefined") && _scannerActive;
+  if(wasActive) _scannerActive = false;                      // pause the camera while the quantity is typed
+  var old = document.getElementById("rs-qty-dlg"); if(old) old.remove();
+  var d = document.createElement("div"); d.id = "rs-qty-dlg";
+  d.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:2147482000;display:flex;align-items:center;justify-content:center;padding:16px;";
+  d.innerHTML = "<div style='background:#0a1628;border:2px solid #f59e0b;border-radius:14px;padding:18px;width:100%;max-width:340px;'>"
+    +"<div style='font-weight:700;font-size:16px;margin-bottom:4px;'>"+esc(p.name)+"</div>"
+    +"<div style='font-size:12px;color:#94a3b8;margin-bottom:12px;'>On hand: "+(Number(p.qty)||0)+" "+esc(p.unit||"")+"</div>"
+    +"<label style='font-size:13px;'>How many to order?</label>"
+    +"<input id='rs-qty-in' type='number' inputmode='numeric' min='1' value='1' class='inp' style='margin:6px 0 12px;font-size:20px;text-align:center;'>"
+    +"<div style='display:flex;gap:8px;'><button id='rs-qty-no' class='btn bg' style='flex:1;padding:11px;'>Skip</button><button id='rs-qty-ok' class='btn bp' style='flex:2;padding:11px;'>Add to restock</button></div></div>";
+  document.body.appendChild(d);
+  var inp = document.getElementById("rs-qty-in");
+  setTimeout(function(){ try{ inp.focus(); inp.select(); }catch(x){} }, 50);
+  function close(add){
+    var n = Math.max(1, parseInt(inp.value)||1);
+    d.remove();
+    if(add) restockAddQty(p, n);
+    if(wasActive) _scannerActive = true;
+  }
+  document.getElementById("rs-qty-ok").onclick = function(){ close(true); };
+  document.getElementById("rs-qty-no").onclick = function(){ close(false); };
+  inp.addEventListener("keydown", function(e){ if(e.key==="Enter") close(true); });
+}
+function restockAddQty(p, n){
   snapshotRestockQtys();
   if(!S._restockQtys) S._restockQtys = {};
   if(!S._restockSelected) S._restockSelected = {};
-  var now = 1;
+  var now = n;
   if(isLowStock(p)){
-    now = (parseInt(S._restockQtys[pid])||0) + 1;
-    S._restockQtys[pid] = String(now);
-    S._restockSelected[pid] = true;
+    now = (parseInt(S._restockQtys[p.id])||0) + n;
+    S._restockQtys[p.id] = String(now);
+    S._restockSelected[p.id] = true;
   } else {
     if(!S._restockExtras) S._restockExtras = [];
-    var ex = S._restockExtras.find(function(e){ return e.id===pid; });
-    if(ex){ ex.qty = (parseInt(ex.qty)||0) + 1; now = ex.qty; }
-    else { S._restockExtras.push({id:p.id, name:p.name, unit:p.unit, qty:1, onHand:p.qty}); }
+    var ex = S._restockExtras.find(function(e){ return e.id===p.id; });
+    if(ex){ ex.qty = (parseInt(ex.qty)||0) + n; now = ex.qty; }
+    else { S._restockExtras.push({id:p.id, name:p.name, unit:p.unit, qty:n, onHand:p.qty}); }
   }
   var el = document.getElementById("scanner-result");
   if(el){ el.textContent = "\u2713 "+p.name+" - ordering "+now; el.style.color = "#22c55e"; }
+  showToast(p.name+": ordering "+now);
   if(S._restockView==="send" || document.getElementById("rs-add-select")) renderRestock();
 }
 
