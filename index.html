@@ -467,7 +467,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.16.14";
+const APP_VERSION = "6.16.15";
 function isLowStock(p){ if(!p||p.lowOff) return false; return (Number(p.qty)||0) <= (Number(p.lowAt)||0); }
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
@@ -3543,7 +3543,7 @@ function rsOnSnap(snap){
   if(d.phone && !rs.phone){ rs.phone = true; rs.showQr = false; scanBeep("ok"); rsRenderTop(); rsUpdatePill(); }
   (d.scans||[]).slice().sort(function(a,b){ return String(a.at).localeCompare(String(b.at)); }).forEach(function(s){
     if(!s || !s.id || rs.processed[s.id]) return;
-    rs.processed[s.id] = true; rsHandleScan(s.upc);
+    rs.processed[s.id] = true; rsHandleScan(s.upc, s.qty);
   });
 }
 function rsClose(){                                            // disconnect for good
@@ -3570,7 +3570,7 @@ function rsShowCard(pid){                                      // open a product
   var old = document.getElementById("lookup-overlay"); if(old) old.remove();
   showProductLookup(pid);
 }
-async function rsHandleScan(code){
+async function rsHandleScan(code, qty){
   var rs = S._rs; if(!rs || rs.closed) return;
   code = String(code==null?"":code).trim(); if(!code) return;
   rs.last = code; rs.msg = null;
@@ -3592,9 +3592,18 @@ async function rsHandleScan(code){
   }
   if(!p){ rs.unknown[code] = (rs.unknown[code]||0)+1; scanBeep("no"); rsReport(false, "⚠ Not in the system"); rsRenderList(); return; }
   if(S.tab==="restock" && (rs.kind==="cart" || rs.kind==="restock")){      // on the restock page, scans build the restock request, never the cart
-    rs.kind = "restock"; scanBeep("ok"); rsReport(true, "✓ "+p.name+" - enter the quantity on the computer", p); restockScanned(p.id, p.name, code); rsRenderList(); return;
+    if(rs.kind!=="restock"){ rs.kind = "restock"; rsSync(); }
+    scanBeep("ok"); qty = parseInt(qty)||0;
+    if(qty>0){ var tot = restockAddQty(p, qty); rsReport(true, "✓ "+p.name+" - ordering "+tot, p); }
+    else { rsReport(true, "✓ "+p.name+" - enter the quantity on the computer", p); restockScanned(p.id, p.name, code); }
+    rsRenderList(); return;
   }
-  if(rs.kind==="restock"){ scanBeep("ok"); rsReport(true, "✓ "+p.name, p); restockScanned(p.id, p.name, code); rsRenderList(); return; }
+  if(rs.kind==="restock"){
+    scanBeep("ok"); qty = parseInt(qty)||0;
+    if(qty>0){ var tot2 = restockAddQty(p, qty); rsReport(true, "✓ "+p.name+" - ordering "+tot2, p); }
+    else { rsReport(true, "✓ "+p.name, p); restockScanned(p.id, p.name, code); }
+    rsRenderList(); return;
+  }
   if(rs.kind==="cart"){
     if(!S.cart) S.cart = {};
     S.cart[p.id] = (S.cart[p.id]||0)+1; lsSet("hub:cart", S.cart); updateCartBadge();
@@ -3925,7 +3934,7 @@ async function rsPhoneBoot(code){
   var d = snap && snap.exists ? snap.data() : null;
   if(!d || d.status==="closed" || (d.expiresAt && new Date(d.expiresAt).getTime() < Date.now())){ fail("This scanning session has ended. Scan the QR code on the computer again."); return; }
   try { await ref.update({phone:true, phoneAt:new Date().toISOString()}); } catch(err){ fail("This scanning session has ended. Scan the QR code on the computer again."); return; }
-  label = d.label || ""; lastHb = d.hb || null;
+  label = d.label || ""; lastHb = d.hb || null; var pkind = d.kind || "", qtyOpen = false;
   // the status line: connected + what the scans are for now, or a warning if the computer has gone quiet
   var refreshStatus = function(){
     if(over) return;
@@ -3941,6 +3950,7 @@ async function rsPhoneBoot(code){
     if(dd.status==="closed"){ finish("Finished ✓ You can close this page.", "#22c55e"); return; }
     if(dd.hb && dd.hb!==lastHb){ lastHb = dd.hb; lastHbAt = Date.now(); }
     if(dd.label) label = dd.label;
+    if(dd.kind) pkind = dd.kind;
     if(dd.result && dd.result.n > lastResultN){
       lastResultN = dd.result.n;
       $("rsp-result").textContent = dd.result.text || ""; $("rsp-result").style.color = dd.result.ok ? "#22c55e" : "#fb923c";
@@ -3957,25 +3967,48 @@ async function rsPhoneBoot(code){
     refreshStatus();
   }, function(){});
   try { if(navigator.wakeLock) navigator.wakeLock.request("screen").catch(function(){}); } catch(x){}
-  var send = async function(codeText){
+  var send = async function(codeText, qtyN){
     if(over) return;
     try {
-      await ref.update({scans:firebase.firestore.FieldValue.arrayUnion({id:"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,7), upc:codeText, at:new Date().toISOString()}), lastSeen:new Date().toISOString()});
-      sent++; $("rsp-last").textContent = "Sent: "+codeText; $("rsp-result").textContent = ""; $("rsp-prod").innerHTML = ""; $("rsp-count").textContent = sent+" scan"+(sent===1?"":"s")+" sent";
+      var scanObj = {id:"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,7), upc:codeText, at:new Date().toISOString()};
+      if(qtyN) scanObj.qty = qtyN;
+      await ref.update({scans:firebase.firestore.FieldValue.arrayUnion(scanObj), lastSeen:new Date().toISOString()});
+      sent++; $("rsp-last").textContent = "Sent: "+codeText+(qtyN?" × "+qtyN:""); $("rsp-result").textContent = ""; $("rsp-prod").innerHTML = ""; $("rsp-count").textContent = sent+" scan"+(sent===1?"":"s")+" sent";
       try { if(navigator.vibrate) navigator.vibrate(60); } catch(x){}
     } catch(err){ fail("This scanning session has ended. Scan the QR code on the computer again."); }
   };
+  // for a restock request: ask for the quantity here on the phone, then send barcode + quantity together
+  var askQty = function(codeText){
+    if(qtyOpen) return; qtyOpen = true;
+    var box = document.createElement("div");
+    box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;";
+    box.innerHTML = "<div style='background:#0f2040;border:2px solid #f59e0b;border-radius:14px;padding:18px;width:100%;max-width:340px;'>"
+      +"<div style='font-weight:800;font-size:16px;margin-bottom:4px;'>Restock request</div>"
+      +"<div style='font-size:12px;color:#94a3b8;margin-bottom:12px;word-break:break-all;'>Barcode "+esc(codeText)+"</div>"
+      +"<div style='font-size:14px;margin-bottom:6px;'>How many to order?</div>"
+      +"<input id='rsp-q' type='number' inputmode='numeric' min='1' value='1' style='width:100%;box-sizing:border-box;padding:12px;font-size:24px;text-align:center;border-radius:10px;border:1px solid #1e3a5f;background:#0a1628;color:#e2e8f0;margin-bottom:12px;'>"
+      +"<div style='display:flex;gap:8px;'><button id='rsp-qno' style='flex:1;padding:12px;border-radius:8px;border:1px solid #475569;background:none;color:#94a3b8;font-size:15px;'>Skip</button>"
+      +"<button id='rsp-qok' style='flex:2;padding:12px;border-radius:8px;border:none;background:#f59e0b;color:#0a1628;font-weight:800;font-size:15px;'>Add to restock</button></div></div>";
+    document.body.appendChild(box);
+    var qi = document.getElementById("rsp-q"); setTimeout(function(){ try{ qi.focus(); qi.select(); }catch(x){} }, 50);
+    var done = function(add){ var n = Math.max(1, parseInt(qi.value)||1); box.remove(); qtyOpen = false; lastSeenAt = Date.now(); if(add) send(codeText, n); };
+    document.getElementById("rsp-qok").onclick = function(){ done(true); };
+    document.getElementById("rsp-qno").onclick = function(){ done(false); };
+    qi.addEventListener("keydown", function(e){ if(e.key==="Enter") done(true); });
+  };
+  var sendOrAsk = function(codeText){ if(pkind==="restock") askQty(codeText); else send(codeText); };
   window._rspSend = send;
   // a barcode counts once; the same code counts again only after it has left the camera's view for a moment
   var accept = function(text){
     var t = String(text||"").trim(); if(!scanValidCode(t) || over) return;
     var now = Date.now(), same = (t===lastCode), gap = now - lastSeenAt; lastSeenAt = now;
+    if(qtyOpen) return;
     if(same && gap < 1200) return;
-    lastCode = t; send(t);
+    lastCode = t; sendOrAsk(t);
   };
   window._rspAccept = accept;
   $("rsp-manual").style.display = "flex";
-  var typed = function(){ var v = String($("rsp-input").value||"").trim(); $("rsp-input").value = ""; if(scanValidCode(v)) send(v); };
+  var typed = function(){ var v = String($("rsp-input").value||"").trim(); $("rsp-input").value = ""; if(scanValidCode(v)) sendOrAsk(v); };
   $("rsp-send").onclick = typed; $("rsp-input").addEventListener("keydown", function(ev){ if(ev.key==="Enter") typed(); });
   var formats = (typeof Html5QrcodeSupportedFormats!=="undefined") ? [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E, Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39] : undefined;
   $("rsp-cam").style.display = "block";
@@ -12464,6 +12497,7 @@ function restockAddQty(p, n){
   if(el){ el.textContent = "\u2713 "+p.name+" - ordering "+now; el.style.color = "#22c55e"; }
   showToast(p.name+": ordering "+now);
   if(S._restockView==="send" || document.getElementById("rs-add-select")) renderRestock();
+  return now;
 }
 
 function snapshotRestockQtys(){
