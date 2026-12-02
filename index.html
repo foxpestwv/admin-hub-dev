@@ -467,7 +467,7 @@ function load(){
 }
 
 // ─── App Version ─────────────────────────────────────────────────────────────
-const APP_VERSION = "6.16.6";
+const APP_VERSION = "6.16.8";
 
 function normProdName(s){ return String(s||"").replace(/\s+/g," ").trim().toLowerCase(); }
 
@@ -4901,7 +4901,9 @@ async function gs(fn, data){
       }
       case "getAdjustmentLog": {
         await initFirebase();
-        var logSnap = await _db.collection("adjustmentLog").get();
+        var logSnap;
+        try { logSnap = await _db.collection("adjustmentLog").orderBy("date","desc").limit(3000).get(); }
+        catch(eLim){ logSnap = await _db.collection("adjustmentLog").get(); }
         var logDocs = logSnap.docs.map(function(d){ return d.data(); });
         var logBranch = (data&&data.branch)||S.branch;
         if(logBranch && logBranch!=="all") logDocs = logDocs.filter(function(o){ return (o.branch||"willamette")===logBranch; });
@@ -4913,12 +4915,12 @@ async function gs(fn, data){
         var logRows = logDocs.map(function(doc){
           return [
             doc.date||"",
-            doc.product||doc.name||"",
+            doc.productName||doc.product||doc.name||"",
             doc.unit||"",
-            doc.qtyBefore||0,
-            doc.qtyAfter||0,
+            doc.qtyBefore!==undefined?doc.qtyBefore:(doc.oldQty||0),
+            doc.qtyAfter!==undefined?doc.qtyAfter:(doc.newQty||0),
             doc.change||doc.qty||0,
-            doc.tech||"",
+            doc.tech||doc.by||"",
             doc.reason||doc.note||""
           ];
         });
@@ -5000,7 +5002,9 @@ async function gs(fn, data){
       }
       case "getOrderHistoryAnalytics": {
         await initFirebase();
-        var ohSnap2 = await _db.collection("orderHistory").get();
+        var ohSnap2;
+        try { ohSnap2 = await _db.collection("orderHistory").orderBy("date","desc").limit(3000).get(); }
+        catch(eLim2){ ohSnap2 = await _db.collection("orderHistory").get(); }
         var ohDocs2 = ohSnap2.docs.map(function(d){ return d.data(); });
         var ohBranch2 = data&&data.branch;
         if(ohBranch2) ohDocs2 = ohDocs2.filter(function(o){ return (o.branch||"willamette")===ohBranch2; });
@@ -12725,6 +12729,9 @@ function doPrint(){
 
 
 // ─── Analytics ────────────────────────────────────────────────────────────────
+function anWait(pr){
+  return Promise.race([pr, new Promise(function(_,rej){ setTimeout(function(){ rej(new Error("Analytics took too long to load. Check your connection and tap Refresh.")); }, 30000); })]);
+}
 async function renderAnalytics(){
   const pg = document.getElementById("pg-analytics");
   if(!pg) return;
@@ -12750,12 +12757,12 @@ async function renderAnalytics(){
     var orders = S._cachedOrderHistory || [];
 
     if(adjustments.length === 0){
-      var adjData = await gs("getAdjustmentLogServer", null);
+      var adjData = await anWait(gs("getAdjustmentLogServer", null));
       adjustments = adjData && adjData.log ? adjData.log : [];
       S._cachedAdjLog = adjustments;
     }
     if(orders.length === 0){
-      var orderData = await gs("getOrderHistoryAnalyticsServer", {branch:S.branch||"willamette"});
+      var orderData = await anWait(gs("getOrderHistoryAnalyticsServer", {branch:S.branch||"willamette"}));
       orders = orderData && orderData.orders ? orderData.orders : [];
       S._cachedOrderHistory = orders;
     }
@@ -14759,15 +14766,16 @@ var RA_DEF = {
 };
 function qaItems(){ var a=[]; QA_DEF.sections.forEach(function(sc){ sc.items.forEach(function(i){ a.push(i); }); }); return a; }
 function raItems(){ var a=[]; RA_DEF.sections.forEach(function(sc){ sc.items.forEach(function(i){ a.push(i); }); }); return a; }
-// QA score (percent): points earned / 100 possible. "N/A" earns nothing; the last interview question scores on NO.
+// QA score (percent): starts at 100%. A "No" takes off that question's points ("Yes" takes off nothing, "N/A" and unanswered do not change the score).
+// The last interview question is the reverse: a "Yes" takes off its points.
 function qaScore(d){
-  var earned=0, possible=0;
+  var lost=0, possible=0;
   qaItems().forEach(function(i){
     possible+=i.p;
     var v=d[i.k];
-    if(i.onNo ? v==="no" : v==="yes") earned+=i.p;
+    if(i.onNo ? v==="yes" : v==="no") lost+=i.p;
   });
-  return possible ? Math.round(earned/possible*1000)/10 : 0;
+  return possible ? Math.round((possible-lost)/possible*1000)/10 : 0;
 }
 // RA score (percent): Below 1 / Meets 2 / Exceeds 3 points, divided by 54 (as the company sheet does).
 function raScore(d){
